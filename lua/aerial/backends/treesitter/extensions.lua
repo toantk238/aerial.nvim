@@ -131,6 +131,7 @@ M.markdown = {
         item.selection_range.col = item.selection_range.col + prefix:len()
       end
     end
+    item.name = item.name:gsub("%s+$", "")
     return true
   end,
   postprocess_symbols = function(bufnr, items)
@@ -332,6 +333,10 @@ local function c_postprocess(bufnr, item, match)
 end
 
 M.c = {
+  postprocess = c_postprocess,
+}
+
+M.glsl = {
   postprocess = c_postprocess,
 }
 

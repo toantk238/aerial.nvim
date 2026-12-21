@@ -142,6 +142,7 @@ In addition, you will need to have either Treesitter or a working LSP client. Yo
 - bash
 - c
 - c_sharp
+- cmake
 - cpp
 - css
 - cuda
@@ -152,6 +153,7 @@ In addition, you will need to have either Treesitter or a working LSP client. Yo
 - elm
 - enforce
 - fish
+- glsl
 - go
 - groovy
 - hcl
@@ -163,6 +165,7 @@ In addition, you will need to have either Treesitter or a working LSP client. Yo
 - json
 - julia
 - just
+- kdl
 - latex
 - lua
 - make
