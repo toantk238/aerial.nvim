@@ -108,6 +108,85 @@ M.elixir = {
   end,
 }
 
+M.kotlin = {
+  ---@note Additionally processes the following captures and metadata:
+  ---      `@receiver` - extends the name of extension functions to "@receiver.@name"
+  ---      `dsl` - symbols that only make sense in Kotlin script files (e.g. build.gradle.kts)
+  ---      `@lambda` - the trailing lambda of a `dsl` call
+  postprocess = function(bufnr, item, match)
+    local symbol = assert(node_from_match(match, "symbol"))
+    local is_script = vim.api.nvim_buf_get_name(bufnr):match("%.kts$") ~= nil
+    if match.dsl then
+      -- Calls with a trailing lambda are everywhere in regular Kotlin code (forEach, run,
+      -- launch, ...). They only describe the structure of the file in scripts.
+      if not is_script then
+        return false
+      end
+      local lambda = node_from_match(match, "lambda")
+      if lambda then
+        local parent = symbol:parent()
+        local parent_type = parent and parent:type()
+        if parent_type == "property_delegate" then
+          -- Already covered by the symbol of the delegated property
+          return false
+        elseif parent_type == "navigation_expression" then
+          -- Chained calls like `foo.filter { ... }.map { ... }` are not DSL blocks
+          return false
+        end
+        -- Name the symbol after everything before the lambda,
+        -- e.g. `tasks.register<Copy>("name")`
+        local start_row, start_col = symbol:start()
+        local end_row, end_col = lambda:start()
+        local lines = vim.api.nvim_buf_get_text(bufnr, start_row, start_col, end_row, end_col, {})
+        local name = vim.trim((table.concat(lines, " "):gsub("%s+", " ")))
+        if name:find("{", 1, true) then
+          -- The last link of such a chain
+          return false
+        end
+        item.name = name
+      end
+      return
+    end
+    if symbol:type() == "companion_object" and not node_from_match(match, "name") then
+      item.name = "Companion"
+      return
+    end
+    if is_script and item.kind == "Variable" and M.kotlin._is_dsl_delegate(symbol) then
+      -- val foo by tasks.registering { ... }
+      item.kind = "Module"
+      return
+    end
+    local receiver = node_from_match(match, "receiver")
+    if receiver then
+      local receiver_name = get_node_text(receiver, bufnr) or "<parse error>"
+      item.name = string.format("%s.%s", receiver_name, item.name)
+    end
+  end,
+  ---Is this property delegated to a call with a trailing lambda?
+  ---@param property TSNode
+  ---@return boolean
+  _is_dsl_delegate = function(property)
+    for delegate in property:iter_children() do
+      if delegate:type() == "property_delegate" then
+        for call in delegate:iter_children() do
+          if call:type() == "call_expression" then
+            for suffix in call:iter_children() do
+              if suffix:type() == "call_suffix" then
+                for child in suffix:iter_children() do
+                  if child:type() == "annotated_lambda" then
+                    return true
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    return false
+  end,
+}
+
 M.markdown = {
   get_parent = function(stack, match, node)
     local level_node = assert(node_from_match(match, "level"))
